@@ -199,6 +199,84 @@ get-token`) rather than a flat list of unrelated top-level commands once there a
 ~5-6 commands - mirrors the domain boundaries from the DDD structure above, so the CLI's shape
 and the codebase's shape stay predictable from one another.
 
+## Error handling
+
+Each domain defines its own exception hierarchy, rooted in one base exception for that domain
+(`class CiIntegrationError(Exception)`), not a grab-bag of bare `Exception`/`ValueError` raised
+from anywhere. Specific failure modes get their own subclass (`AuthStrategyBlocked`,
+`IntegrationNotFound`) so a caller can catch precisely what it knows how to handle.
+
+```
+src/
+  domains/
+    ci_integrations/
+      errors.py    # CiIntegrationError, AuthStrategyBlocked(CiIntegrationError), ...
+```
+
+When to catch vs. let propagate:
+- **Catch** at a boundary that can do something meaningful with the failure - retry, fall back,
+  translate into a CLI exit code/user-facing message, or translate a lower-level library
+  exception into this domain's own exception type so callers don't need to know which HTTP
+  client or SDK raised it.
+- **Let propagate** everywhere else, especially inside a domain's internal call chain - a
+  function three layers deep catching and silently swallowing an error (or re-raising as a
+  generic `Exception`, losing the original type) hides the real failure from whatever's actually
+  equipped to handle it. A `Strategy.provision()` implementation that can't do its job should
+  raise, not return `None`/`False` and leave the caller guessing why.
+- A CLI command (see "CLI structure" above) is almost always the right place to catch a domain
+  exception and turn it into a clean, user-facing error message + exit code - not the domain
+  function itself.
+
+## Configuration
+
+Load environment variables/settings into one typed object per domain (or one shared one for
+genuinely cross-domain config), not scattered `os.environ.get(...)` calls at the point of use.
+Read the environment exactly once, at startup; everything downstream takes the resulting object
+as a parameter (dependency injection, see below) rather than re-reading the environment itself.
+
+```python
+@dataclass(frozen=True)
+class CiIntegrationSettings:
+    keycloak_url: str
+    keycloak_realm: str
+    admin_secret_name: str
+
+    @classmethod
+    def from_env(cls) -> "CiIntegrationSettings":
+        return cls(
+            keycloak_url=os.environ["KEYCLOAK_URL"],
+            keycloak_realm=os.environ.get("KEYCLOAK_REALM", "itlusions"),
+            admin_secret_name=os.environ["CI_BOOTSTRAP_ADMIN_SECRET"],
+        )
+```
+
+Benefits: a missing/malformed env var fails fast at startup with a clear error, not deep inside
+some unrelated function at runtime; tests construct the settings object directly with fake
+values instead of monkeypatching `os.environ`; every config value a domain actually uses is
+visible in one place instead of discoverable only by grepping for `os.environ`.
+
+## Testing structure
+
+Tests live alongside the domain they test, mirroring `src/domains/` under `tests/`:
+
+```
+tests/
+  domains/
+    ci_integrations/
+      test_strategies.py   # one test module per strategy, or one per concern
+      test_reconcile.py
+  shared/
+    test_keycloak_admin_client.py
+```
+
+Mock at the `shared/` boundary - the external clients (`KeycloakAdminClient`, `ForgejoApiClient`,
+an HTTP library) - not at arbitrary points inside a domain's own logic. A domain's internal
+functions/classes (a `Strategy.provision()`, a registry lookup) should be exercised for real in
+tests; only the actual network/filesystem/external-system call at the edge gets mocked. This
+mirrors the "mock the externals, run the real logic" verification pattern already used when
+testing a new `CIAuthStrategy` against a real or mocked Keycloak Admin API - fakes the boundary,
+not the decision-making.
+
 ## Dependency injection
 
 Pass dependencies (clients, config, other services) into `__init__`/function parameters rather
