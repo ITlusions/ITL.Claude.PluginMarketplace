@@ -50,6 +50,32 @@ Rules:
 - Adding a new capability within a domain means adding a new file in that domain's folder, not
   editing an unrelated domain's files.
 
+## Design patterns: Gang of Four
+
+"Gang of Four" (GoF) refers to Erich Gamma, Richard Helm, Ralph Johnson, and John Vlissides,
+authors of *Design Patterns: Elements of Reusable Object-Oriented Software* (1994) - the book
+that catalogued 23 object-oriented design patterns and gave them the standard names still used
+today. Strategy (below) is one of them. Others worth recognizing when they genuinely fit:
+
+- **Factory** - when *constructing* an object is complex enough (multiple steps, conditional
+  setup, hidden dependencies) to deserve its own class/function, separate from the object's own
+  `__init__`. Different from Strategy: Strategy picks between interchangeable *behaviors*;
+  Factory picks between interchangeable ways to *build* something.
+- **Observer** - when multiple parts of a system need to react to one event without the event
+  source knowing about them in advance (e.g. a reconciler emitting "integration provisioned"
+  that several unrelated listeners act on).
+- **Singleton** - exactly one shared instance of something (e.g. a single `ResourceRegistry`
+  instance per process). Use sparingly - a reference passed in via dependency injection is
+  almost always preferable to a module-level singleton, since the latter is harder to swap in
+  tests.
+- **Adapter** - wrapping an external library/API's shape to match the interface your own code
+  expects, without changing that external code - useful when a dependency doesn't match an ABC
+  you've already defined for everything else.
+
+Not every situation needs a named pattern - reach for one when it genuinely matches the
+structure of the problem (see "The Strategy pattern" below for the one used most often in this
+codebase), not as decoration.
+
 ## The Strategy pattern (ABC + registry)
 
 Use this specifically when one task has **more than one real, interchangeable implementation**
