@@ -277,6 +277,48 @@ mirrors the "mock the externals, run the real logic" verification pattern alread
 testing a new `CIAuthStrategy` against a real or mocked Keycloak Admin API - fakes the boundary,
 not the decision-making.
 
+## Secure coding
+
+- **Never put a secret in an environment variable.** An env var is readable by any process that
+  can read `/proc/<pid>/environ` for that process, and is inherited by every child process
+  spawned from it, whether that child needs the secret or not. Mount secrets as files instead
+  (a Kubernetes `Secret` volume, a local file with restrictive permissions) and read the file's
+  contents at the point of use - this is a structural fix, not a hardening tweak, and applies to
+  every secret a service holds (API tokens, client secrets, database passwords), not just ones
+  that look sensitive at a glance.
+- **Never fetch a live/production credential "just to test something."** Provision a disposable
+  credential (a throwaway client, a short-lived test account) for any live verification, even
+  when the real one would technically work. Treat "I already have access to the real one" as a
+  reason to build a throwaway instead, not a reason to skip doing so.
+- **Never pass a secret as a subprocess/CLI argument.** Process arguments are readable via
+  `/proc/<pid>/cmdline` by anything with exec access into the same container/host for as long as
+  that process is alive. Pass secret material via stdin, an environment variable scoped to only
+  that one subprocess call (still better than argv, though the file-mount point above is better
+  still for anything longer-lived), or a temp file the subprocess reads and the caller deletes
+  immediately after.
+- **Don't overclaim "discarded" as "securely erased."** Dereferencing a variable
+  (`secret = None`) drops the reference so normal code can't reach it again, but in CPython the
+  underlying bytes may still exist on the heap until garbage collection - strings are immutable
+  and nothing here guarantees zeroing. State this precisely in comments/docs rather than
+  implying a secure-wipe guarantee that doesn't exist. If true wiping matters, use a
+  `bytearray` you explicitly overwrite, not a `str`.
+- **Every auth path gets a negative control, not just a happy-path test.** Confirm an invalid,
+  expired, or wrong-scope credential is actually rejected - not only that a valid one is
+  accepted. A test suite that only exercises the success path can't tell a working check apart
+  from one that silently accepts everything.
+- **Never let a secret value reach a log line or exception message.** When wrapping a lower-level
+  exception (see "Error handling" above), carry the exception *type*/a generic description
+  forward, not the raw message if that message could echo request data containing a secret -
+  check what the library you're wrapping actually puts in its exception text before assuming
+  it's safe to re-raise verbatim.
+- **Validate untrusted input at the boundary, not deep inside domain logic** - the same
+  construction-time validation already recommended for dataclasses (see "Class placement")
+  doubles as an injection-prevention measure once the value being validated came from outside
+  the process (CLI args, API payloads, env vars) rather than from your own code.
+- **Never build a shell command via string interpolation.** Pass `subprocess` an argument list
+  (`["git", "clone", url]`), never `shell=True` with an f-string - the former can't be broken out
+  of by a malicious value in `url`; the latter can.
+
 ## Dependency injection
 
 Pass dependencies (clients, config, other services) into `__init__`/function parameters rather
