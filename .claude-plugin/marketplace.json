@@ -44,6 +44,11 @@
       "name": "docs-structure-plugin",
       "source": "./plugins/docs-structure-plugin",
       "description": "Consolidates a project's scattered Markdown docs into docs/ and renames them with a numbered x.y-title.md scheme that encodes reading order, rewriting every cross-reference (links, bare mentions, directory-tree diagrams) to match. Skill: `restructure-docs`."
+    },
+    {
+      "name": "security-labs-plugin",
+      "source": "./plugins/security-labs-plugin",
+      "description": "Educational exploit-development lab skills for self-built Linux binaries: a 32-bit ret2win stack overflow walkthrough and a progressive x86-64 modern-mitigation track (checksec, NX, canaries, PIE/ASLR, CET). Skills: `x86-ret2win-lab`, `x64-modern-stack-lab`."
     }
   ]
 }

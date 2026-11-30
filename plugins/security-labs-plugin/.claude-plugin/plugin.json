@@ -1,0 +1,11 @@
+{
+  "name": "security-labs-plugin",
+  "description": "Educational exploit-development lab skills for self-built Linux binaries: a 32-bit ret2win stack overflow walkthrough and a progressive x86-64 modern-mitigation track (checksec, NX, canaries, PIE/ASLR, CET).",
+  "version": "1.0.0",
+  "author": {
+    "name": "Niels Weistra",
+    "email": "n.weistra@itlusions.nl"
+  },
+  "repository": "https://github.com/ITlusions/ITL.Claude.PluginMarketplace",
+  "license": "MIT"
+}
