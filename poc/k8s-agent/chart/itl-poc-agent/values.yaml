@@ -1,0 +1,40 @@
+image:
+  repository: ghcr.io/itlusions/itl-poc-agent
+  tag: latest
+  pullPolicy: Always
+
+agent:
+  remoteStyle: server   # server = `claude remote-control`; interactive = `claude --remote-control` (enables tty+stdin)
+  name: itl-poc-agent
+  marketplaceSource: https://github.com/ITlusions/ITL.Claude.PluginMarketplace.git
+  marketplaceName: itl-claude-tools
+  pluginName: hello-plugin
+
+# remote   = Remote Control session (needs one-time interactive /login)
+# headless = HTTP control API (POST /run) authenticated with a token/API key; no login step
+mode: remote
+
+# Existing Secret holding CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY, plus CONTROL_TOKEN (>=16 chars)
+# in headless mode. Required when mode=headless.
+authSecret: ""
+
+headless:
+  port: 8080
+  allowedTools: "Read,Glob,Grep"   # unattended runs cannot answer permission prompts
+  runTimeoutSeconds: 600
+  # Extra namespaces/pods allowed to reach the API; same-namespace pods are always allowed.
+  allowFromNamespaces: []
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+
+networkPolicy:
+  enabled: true
+  # Cluster-internal ranges blocked for egress; HTTPS (443) to everything else is allowed.
+  blockedCidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+  dnsNamespace: kube-system
+
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {cpu: "1", memory: 1Gi}
