@@ -1,0 +1,159 @@
+---
+name: python-app-guidelines
+description: Python project structure guidance - src-layout, class placement, dependency injection, naming conventions, the Strategy pattern (ABC + registry) for interchangeable implementations, and Domain-Driven Design directory structure. Use when organizing a Python codebase, adding a new interchangeable implementation of something (auth methods, storage backends, notification channels, etc.), or deciding where a new module/class belongs.
+---
+
+# Python App Guidelines
+
+## Purpose
+
+Structural conventions for Python applications: where code lives, how to model multiple
+interchangeable implementations of one concept, and how to keep a growing codebase navigable
+as domains and strategies multiply.
+
+## Src-layout
+
+Put the actual package under `src/<package_name>/`, not at the repo root - prevents accidentally
+importing an uninstalled, in-tree copy during development/testing.
+
+```
+my-project/
+  src/
+    my_package/
+      __init__.py
+  tests/
+  pyproject.toml
+```
+
+## Domain-Driven Design directory structure
+
+Organize by **domain/bounded context**, not by technical layer. A repo root with top-level
+`models/`, `services/`, `controllers/` folders scales badly - every change to one domain touches
+three unrelated folders. Instead, each domain is self-contained:
+
+```
+src/
+  domains/
+    <domain_name>/
+      models.py              # domain entities/dataclasses for this domain only
+      strategies/             # present only if the Strategy pattern applies (see below)
+        base.py               # the ABC
+        <implementation>.py   # one class per file
+        registry.py           # STRATEGIES dict
+      service.py / reconcile.py   # orchestration - calls the registry, never an if/elif chain
+  shared/                     # generic clients/utilities used by more than one domain
+```
+
+Rules:
+- A domain module depends on `shared/` only - never imports from another domain directly. If two
+  domains need the same thing, that thing belongs in `shared/`, not copied into both.
+- Adding a new capability within a domain means adding a new file in that domain's folder, not
+  editing an unrelated domain's files.
+
+## The Strategy pattern (ABC + registry)
+
+Use this specifically when one task has **more than one real, interchangeable implementation**
+(different auth methods, different storage backends, different notification channels). Do not
+reach for it when there is exactly one implementation and no concrete second one to build against
+- an ABC with a single subclass is overhead, not abstraction.
+
+Required shape when it does apply:
+
+1. **An abstract base class** that defines only the contract (method names + signatures) - no
+   shared logic unless it is genuinely identical across every implementation.
+2. **One concrete class per implementation**, each in its own file.
+3. **A registry** (`STRATEGIES: dict[str, Base]`) mapping a config-provided name to an instance.
+   The caller always does `STRATEGIES[name].method(...)` - never an `if`/`elif` chain over the
+   name.
+4. **A blocked/not-yet-working implementation still gets a real class** that raises
+   `NotImplementedError` with the concrete reason - it must never simply be absent from the
+   registry. Absence looks like an oversight; an explicit `NotImplementedError` documents a known,
+   deliberate limitation in code, not just in a comment or changelog.
+5. **No compatibility shim when converting existing `if`/`elif` code to this pattern** - replace
+   it outright, unless a `grep` across the codebase first confirms multiple independent callers
+   of the old function exist. Check before assuming either way.
+
+### Example
+
+```python
+from abc import ABC, abstractmethod
+
+class NotificationStrategy(ABC):
+    @property
+    @abstractmethod
+    def name(self) -> str: ...
+
+    @abstractmethod
+    def send(self, message: str, recipient: str) -> None: ...
+
+
+class EmailStrategy(NotificationStrategy):
+    name = "email"
+    def send(self, message: str, recipient: str) -> None:
+        ...  # SMTP logic
+
+
+class SlackStrategy(NotificationStrategy):
+    name = "slack"
+    def send(self, message: str, recipient: str) -> None:
+        ...  # Slack webhook logic
+
+
+class SmsStrategy(NotificationStrategy):
+    name = "sms"
+    def send(self, message: str, recipient: str) -> None:
+        raise NotImplementedError("blocked: no SMS provider contract signed yet")
+
+
+STRATEGIES: dict[str, NotificationStrategy] = {
+    s.name: s for s in [EmailStrategy(), SlackStrategy(), SmsStrategy()]
+}
+
+# caller:
+STRATEGIES[config.channel].send(message, recipient)
+```
+
+### Directory placement for a Strategy-pattern domain
+
+```
+src/
+  domains/
+    notifications/
+      models.py                # e.g. NotificationRequest dataclass
+      strategies/
+        base.py                # NotificationStrategy(ABC)
+        email.py                # EmailStrategy
+        slack.py                # SlackStrategy
+        sms.py                  # SmsStrategy -> NotImplementedError
+        registry.py             # STRATEGIES = {...}
+      service.py                # STRATEGIES[request.channel].send(...)
+```
+
+## Class placement
+
+- One class per file when the class has any real behavior (not a bare dataclass with no
+  methods) - makes it trivial to find and keeps diffs small when only one implementation
+  changes.
+- Pure data holders (`@dataclass`, `NamedTuple`, `TypedDict`) may share a `models.py` within
+  their domain.
+- Prefer `@dataclass(frozen=True)` over `TypedDict` when the shape needs validation at
+  construction time (e.g. checking a field is a real UUID, or that a referenced default actually
+  exists) - a `TypedDict` has no runtime checks, so a malformed value surfaces wherever it is
+  first read, not where it was created.
+
+## Dependency injection
+
+Pass dependencies (clients, config, other services) into `__init__`/function parameters rather
+than importing and instantiating them inside a class/function body - keeps units testable in
+isolation and makes a class's real dependencies visible at its boundary instead of buried inside
+it.
+
+## Naming conventions
+
+- Module/package names: `snake_case`.
+- Class names: `PascalCase`.
+- A Strategy implementation's class name ends in the role it plays (`...Strategy`), its registry
+  key is a short, stable, kebab-case or snake_case string distinct from the class name (e.g.
+  `"github-oidc"` -> `GithubOidcStrategy`).
+- Functions/variables: `snake_case`, no abbreviations that aren't immediately obvious in the
+  domain.
