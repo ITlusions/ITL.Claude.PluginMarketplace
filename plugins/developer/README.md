@@ -27,7 +27,8 @@ A comprehensive development agent covering:
 
 ## Skills
 
-- **python-app-guidelines**: Automatically loaded when discussing Python code organization. Covers src-layout, class placement, dependency injection, and naming conventions.
+- **python-app-guidelines**: Automatically loaded when discussing Python code organization. Covers src-layout, DDD directory structure, the Strategy pattern (ABC + registry), class placement, CLI structure, error handling, configuration, testing structure, dependency injection, naming conventions, and basic secure-coding hygiene.
+- **advanced-secure-programming**: Deeper, protocol/design-focused security guidance - OAuth2/OIDC/JWT token lifecycle and validation pitfalls, grant-type tradeoffs, blast-radius-bounded credential sharing, supply-chain security, cryptography usage rules, and explicit threat-modeling. Companion to `python-app-guidelines`' basic "Secure coding" section.
 
 ## Git Conventions
 
