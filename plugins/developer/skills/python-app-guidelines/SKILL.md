@@ -167,6 +167,38 @@ src/
   exists) - a `TypedDict` has no runtime checks, so a malformed value surfaces wherever it is
   first read, not where it was created.
 
+## CLI structure
+
+The CLI layer (argument parsing, flags, output formatting) is a thin adapter over domain logic
+- it should never contain the actual work. A command function parses input, calls one domain
+function/service, and formats the result; it does not itself talk to a database, mint a token,
+or branch on business rules.
+
+```
+src/
+  my_cli/
+    __main__.py            # assembles the top-level group only - imports command groups, no
+                            # command logic of its own, no @cli.command() bodies beyond
+                            # trivial ones (e.g. --version)
+    commands/
+      auth.py               # @cli.group("auth") + its subcommands (login, get-token, ...)
+      resources.py          # @cli.group("resources") + its subcommands (list, ...)
+    domains/
+      ...                   # the actual logic commands/auth.py calls into - same DDD structure
+                            # as above, reusable by anything, not just the CLI
+```
+
+Signs a command has grown too large and needs to delegate to a domain function instead: it does
+more than parse flags + call one thing + print the result; it has its own `if`/`elif` over a
+business concept (that belongs in a Strategy registry a domain function calls); or the same
+logic would need to be copied to support a second entry point (an API, a scheduled job) that
+isn't the CLI.
+
+Group related subcommands under a `@cli.group()` (e.g. `mycli auth login`, `mycli auth
+get-token`) rather than a flat list of unrelated top-level commands once there are more than
+~5-6 commands - mirrors the domain boundaries from the DDD structure above, so the CLI's shape
+and the codebase's shape stay predictable from one another.
+
 ## Dependency injection
 
 Pass dependencies (clients, config, other services) into `__init__`/function parameters rather
