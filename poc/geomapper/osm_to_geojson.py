@@ -27,12 +27,12 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 LEVEL_HEIGHT_M = 3.0      # aanname: meter per bouwlaag
 DEFAULT_HEIGHT_M = 10.0   # aanname: gebouw zonder hoogte-informatie
 
-# laag -> (Overpass-filter, GeoJSON-type)
+# laag -> Overpass-filters
 LAYERS = {
-    "buildings": ('["building"]', "building"),
-    "highway": ('["highway"]', "highway"),
-    "water": ('["natural"="water"]', "water"),
-    "green": ('["leisure"="park"]', "green"),
+    "buildings": ['["building"]'],
+    "highway": ['["highway"]'],
+    "water": ['["natural"="water"]'],
+    "green": ['["leisure"~"^(park|garden)$"]', '["landuse"~"^(grass|forest)$"]'],
 }
 
 
@@ -55,10 +55,10 @@ def geocode(address, ua):
 def build_query(layers, area):
     parts = []
     for name in layers:
-        flt = LAYERS[name][0]
-        parts.append(f"  way{flt}{area};")
-        if name != "highway":  # multipolygon-gebouwen, water en park
-            parts.append(f"  relation{flt}{area};")
+        for flt in LAYERS[name]:
+            parts.append(f"  way{flt}{area};")
+            if name != "highway":  # multipolygon-gebouwen, water en groen
+                parts.append(f"  relation{flt}{area};")
     return "[out:json][timeout:60];\n(\n" + "\n".join(parts) + "\n);\nout geom;"
 
 
@@ -88,7 +88,9 @@ def kind_of(tags):
         return "highway"
     if tags.get("natural") == "water":
         return "water"
-    return "green"
+    if tags.get("leisure") in ("park", "garden") or tags.get("landuse") in ("grass", "forest"):
+        return "green"
+    return None
 
 
 def ring_of(geometry):
@@ -105,6 +107,8 @@ def features_from(elements):
     for e in elements:
         tags = e.get("tags", {})
         kind = kind_of(tags)
+        if kind is None:
+            continue
         props = {"kind": kind, "osm_id": f"{e['type']}/{e['id']}"}
         if kind == "building":
             props["height"], src = height_of(tags)
@@ -114,6 +118,7 @@ def features_from(elements):
                 props["name"] = tags["name"]
         if kind == "highway":
             props["highway"] = tags.get("highway")
+            props["tunnel"] = tags.get("tunnel")
             line = ring_of(e.get("geometry", []))
             if len(line) >= 2:
                 feats.append({"type": "Feature", "properties": props,
