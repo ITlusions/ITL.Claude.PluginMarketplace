@@ -79,6 +79,119 @@ radius a shared credential has) rather than line-level hygiene (which `python-ap
   (multi-issuer support), not only its own single configured identity provider, before assuming
   this path is available.
 
+## OIDC authentication and scopes
+
+Reference points: OAuth 2.0 Security Best Current Practice (RFC 9700), JWT Best Current Practices
+(RFC 8725), OAuth 2.0 PKCE (RFC 7636), JWT access token profile (RFC 9068), OpenID Connect Core 1.0
+(section 3.1.3.7 for ID token validation), Resource Indicators (RFC 8707).
+
+### Choosing a flow
+
+- **Humans, web or native:** authorization code flow with PKCE (S256). Use a confidential client
+  when the app has a backend that can keep a secret; a public client (SPA, native, CLI) gets no
+  secret and relies on PKCE.
+- **Services and jobs:** client credentials with a confidential client, or better, workload
+  identity (federated credentials from the platform, such as a Kubernetes service account token or
+  a CI OIDC token). No stored secret at all.
+- **Do not use:** implicit flow, resource owner password credentials (ROPC), or plain
+  authorization code without PKCE for public clients. RFC 9700 deprecates them.
+- **Device flow:** only for input-constrained devices. Keep the user code short-lived.
+
+### Discovery and configuration
+
+- Load endpoints from `{issuer}/.well-known/openid-configuration`. Do not hard-code JWKS or token
+  endpoints unless you pin them deliberately.
+- Compare the `issuer` value in the discovery document with the configured issuer exactly. Watch
+  for trailing slashes.
+- Register exact redirect URIs. No wildcards, no open redirects, no path prefixes that an attacker
+  can append to.
+- Send `state` (CSRF) and `nonce` (ID token replay) on every authorization request, and check both
+  on return.
+- Use PAR (RFC 9126) when the authorization request carries sensitive parameters.
+
+### Validating tokens
+
+For an ID token (OIDC Core 3.1.3.7), check:
+
+- Signature against the issuer's JWKS. Select the key by `kid`. Refresh JWKS on an unknown `kid`,
+  but rate-limit that refresh.
+- `iss` equals the configured issuer exactly.
+- `aud` contains your client ID. For access tokens, `aud` is the resource server (RFC 8707).
+- `exp` is in the future, with a small clock skew allowance (60 seconds is typical, not minutes).
+- `iat` is not unreasonably old. `nbf` is in the past when present.
+- `nonce` matches the one you sent, for the code flow.
+- `azp` is your client ID when the token has more than one audience.
+
+Algorithm rules (RFC 8725):
+
+- Pin the allowed algorithms to the ones you expect (for example `RS256` or `ES256`). Never take
+  `alg` from the token header to choose the verification method.
+- Reject `alg: none`. Reject HMAC (`HS*`) when the issuer uses asymmetric keys, so a public key
+  cannot be used as an HMAC secret.
+- Use a JWT library that verifies signature and claims in one call. Do not decode first and verify
+  later.
+- Reject tokens with `typ` values you do not expect (RFC 9068 uses `at+jwt` for access tokens).
+
+### Scopes and audience
+
+- Request only the scopes the feature needs. Avoid `*`, `admin`, `full_access`, or "all scopes to be
+  safe". Add a scope when a concrete need appears.
+- Split scopes by privilege: read separate from write or delete, and service scopes separate from
+  user scopes.
+- Use one audience per resource server. A token meant for API A must be rejected by API B, even
+  when the same issuer signed it. This blocks token replay across services.
+- Check the scopes actually granted (the `scope` claim or the token response), not only the ones
+  requested. Fail closed when a required scope is missing.
+- Authorize on claims that matter (roles, groups, scopes) at the resource server, not only in the
+  client UI.
+
+### Token lifetime and storage
+
+- Short access tokens (minutes). Refresh tokens are rotated on each use, with reuse detection that
+  revokes the whole chain.
+- Sender-constrain tokens where the platform supports it (DPoP, RFC 9449, or mTLS certificate
+  binding) so a stolen bearer token alone is not enough.
+- Revoke on logout, on password or MFA change, and on role or group removal. Revocation needs an
+  introspection endpoint or short lifetimes; a self-contained JWT stays valid until `exp`.
+- Keep tokens in memory or a secure store. Never in URLs, query strings, logs, or browser storage
+  that scripts can read. A SPA should use a backend-for-frontend with an HttpOnly cookie where it
+  can.
+
+### Caveats
+
+- `openid` in the scope is what makes a response an OIDC response. Without it you get an OAuth
+  access token only, and no ID token to validate.
+- `email` and other profile claims are only trustworthy if the issuer verifies them. Do not key
+  accounts on `email` alone. Key on `(iss, sub)`.
+- `sub` is unique per issuer, not globally. Never use it as a key across issuers without `iss`.
+- Some IdPs add or rename claims, and "groups" or "roles" differ per vendor. Read the vendor docs
+  and test with a real token.
+- Multi-tenant issuers (for example a shared `common` endpoint) need an explicit tenant or issuer
+  allowlist. Accepting any issuer that signs with a known key is not enough.
+- A refresh token issued to a public client is a long-lived credential. Treat it like a secret.
+- Clock skew, a stale JWKS cache, and a rotated key all look like "random" auth failures. Log the
+  `kid` and the validation reason (without the token) to make them diagnosable.
+- Admin consent or "grant to all users" settings can silently widen what an app gets. Review them.
+- Do not treat the ID token as an API credential. It is for the client; send access tokens to APIs.
+
+### Standard checks
+
+Run these before merging any auth change:
+
+- [ ] Discovery document issuer matches the configured issuer exactly.
+- [ ] PKCE S256 on every public client flow. No implicit or ROPC.
+- [ ] Redirect URIs are exact matches.
+- [ ] `state` and `nonce` are generated per request and verified on return.
+- [ ] ID token: signature, `iss`, `aud`, `exp`, `nonce`, algorithm pinned.
+- [ ] Access token: signature, `iss`, `aud` set to this resource server, `exp`, `scope` enforced.
+- [ ] Negative tests: wrong `aud`, expired token, `alg: none`, wrong issuer, tampered signature,
+      missing scope, reused refresh token. Each must be rejected.
+- [ ] Scopes requested are the minimum for the feature; no wildcard or admin scope.
+- [ ] Tokens are not logged, not in URLs, not in browser storage readable by scripts.
+- [ ] Secrets for confidential clients come from a keyring or vault, not env vars (see Secret
+      storage).
+- [ ] Logout and revocation paths are tested, not just login.
+
 ## Blast-radius-bounded credential sharing
 
 When consolidating multiple capabilities onto one shared credential/client to reduce
@@ -106,6 +219,18 @@ management overhead (fewer secrets to rotate, fewer registrations to maintain):
   rotated publish token where the registry supports it.
 - Verify package integrity (hash pinning / lockfiles), not just version pinning - a version
   number alone doesn't guarantee the same bytes were fetched.
+
+## Secret storage
+
+- Use a keyring or an external secret vault whenever one is available, and read the secret into the
+  process at the point of use.
+- Never store a secret in an environment variable. Child processes inherit them, and any process
+  that can read the parent's environment can read them too.
+- Never pass a secret as a command-line argument. It is visible in the process list.
+- Never write a secret to a shell profile or config file (`.bashrc`, PowerShell profile, `.env`
+  committed or readable by tools). Coding agents and LLM tools can read those files.
+- If the secret must sit on disk, use a file with restrictive permissions, mounted or read at the
+  point of use. This is the last resort.
 
 ## Cryptography usage rules
 

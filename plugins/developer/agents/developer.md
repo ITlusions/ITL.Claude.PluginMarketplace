@@ -118,6 +118,12 @@ The skill covers:
 - Docker CLI operations
 - Container inspection and debugging
 
+## Code Comments and Docstrings
+- Keep comments short and few. Comment only what the code cannot say: why, constraints, workarounds.
+- Do not narrate the code. No decorative banners or separator lines.
+- Docstrings describe current behaviour: purpose, non-obvious parameters, return value, errors.
+- No history in code or docstrings ("added in", "previously", ticket numbers, dates). Use git and the changelog.
+
 ## Ideal Inputs
 - Git workflow questions
 - Pipeline configuration requirements
