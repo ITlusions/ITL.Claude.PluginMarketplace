@@ -279,13 +279,12 @@ not the decision-making.
 
 ## Secure coding
 
-- **Never put a secret in an environment variable.** An env var is readable by any process that
-  can read `/proc/<pid>/environ` for that process, and is inherited by every child process
-  spawned from it, whether that child needs the secret or not. Mount secrets as files instead
-  (a Kubernetes `Secret` volume, a local file with restrictive permissions) and read the file's
-  contents at the point of use - this is a structural fix, not a hardening tweak, and applies to
-  every secret a service holds (API tokens, client secrets, database passwords), not just ones
-  that look sensitive at a glance.
+- **Store secrets in a keyring or an external secret vault, whenever one is available.** Read
+  them into the process at the point of use (`keyring.get_password(...)`, or a vault client call).
+  Never put a secret in an environment variable, never pass one as a command-line argument, and
+  never write one to a shell profile (`.bashrc`, `.profile`, PowerShell profile) or any file an
+  LLM or coding agent can read. If no keyring or vault exists, a file mounted with restrictive
+  permissions (or a Kubernetes `Secret` volume) is the fallback, read at the point of use.
 - **Never fetch a live/production credential "just to test something."** Provision a disposable
   credential (a throwaway client, a short-lived test account) for any live verification, even
   when the real one would technically work. Treat "I already have access to the real one" as a
@@ -293,9 +292,8 @@ not the decision-making.
 - **Never pass a secret as a subprocess/CLI argument.** Process arguments are readable via
   `/proc/<pid>/cmdline` by anything with exec access into the same container/host for as long as
   that process is alive. Pass secret material via stdin, an environment variable scoped to only
-  that one subprocess call (still better than argv, though the file-mount point above is better
-  still for anything longer-lived), or a temp file the subprocess reads and the caller deletes
-  immediately after.
+  that one subprocess call, or a temp file the subprocess reads and the caller deletes
+  immediately after. Prefer the keyring or vault lookup above over any of these.
 - **Don't overclaim "discarded" as "securely erased."** Dereferencing a variable
   (`secret = None`) drops the reference so normal code can't reach it again, but in CPython the
   underlying bytes may still exist on the heap until garbage collection - strings are immutable
@@ -335,3 +333,14 @@ it.
   `"github-oidc"` -> `GithubOidcStrategy`).
 - Functions/variables: `snake_case`, no abbreviations that aren't immediately obvious in the
   domain.
+
+## Comments and docstrings
+
+- Keep comments short and few. Write a comment only where the code cannot say why, such as a
+  constraint, a workaround, or a non-obvious ordering. Do not narrate what the code does.
+- One line per comment where possible. No decorative banners or separator lines.
+- Docstrings state what the function or class does, its parameters that are not obvious, its
+  return value, and any error it raises. Describe the current behaviour only.
+- Leave out history: no "added in", "was changed from", "previously", ticket numbers, or dates.
+  That belongs in version control and the changelog.
+- Do not repeat the type hints or the name in the docstring.

@@ -107,6 +107,18 @@ management overhead (fewer secrets to rotate, fewer registrations to maintain):
 - Verify package integrity (hash pinning / lockfiles), not just version pinning - a version
   number alone doesn't guarantee the same bytes were fetched.
 
+## Secret storage
+
+- Use a keyring or an external secret vault whenever one is available, and read the secret into the
+  process at the point of use.
+- Never store a secret in an environment variable. Child processes inherit them, and any process
+  that can read the parent's environment can read them too.
+- Never pass a secret as a command-line argument. It is visible in the process list.
+- Never write a secret to a shell profile or config file (`.bashrc`, PowerShell profile, `.env`
+  committed or readable by tools). Coding agents and LLM tools can read those files.
+- If the secret must sit on disk, use a file with restrictive permissions, mounted or read at the
+  point of use. This is the last resort.
+
 ## Cryptography usage rules
 
 - Never implement your own cryptographic primitives (hashing, encryption, signing) - use a
