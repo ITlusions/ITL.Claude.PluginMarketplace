@@ -145,6 +145,23 @@ Algorithm rules (RFC 8725):
 - Authorize on claims that matter (roles, groups, scopes) at the resource server, not only in the
   client UI.
 
+### Authorization: claims over groups
+
+- Base authorization decisions on claims in the validated token: specific roles, scopes, or
+  resource-specific entitlements. Prefer a claim that says what the caller may do over one that
+  says where the caller sits in a directory.
+- Avoid group-based authorization as the primary check. Group lists are coarse, often include
+  unrelated memberships, and carry no intent. Names collide across tenants and directories.
+- Group claims have practical limits: many IdPs omit them, replace them with a link when they get
+  large (the "groups overage" pattern), or change their format per tenant. Code that depends on
+  them breaks silently.
+- Map groups to claims at the IdP or in a policy layer, not in each service. Then services check
+  one stable claim vocabulary.
+- Where groups are unavoidable, match on the stable group ID (for example the object ID or a GUID),
+  not on the display name, and check the issuer too.
+- Authorize per resource: a role or scope that means "admin" should be defined per API, not
+  shared across all APIs in a tenant.
+
 ### Token lifetime and storage
 
 - Short access tokens (minutes). Refresh tokens are rotated on each use, with reuse detection that

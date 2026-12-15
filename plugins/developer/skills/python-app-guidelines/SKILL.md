@@ -317,6 +317,35 @@ not the decision-making.
   (`["git", "clone", url]`), never `shell=True` with an f-string - the former can't be broken out
   of by a malicious value in `url`; the latter can.
 
+## Static checks: ruff, gitleaks, pip-audit
+
+Run these three checks on every Python project. Pin each tool to an exact version, run it
+locally before pushing, and run the same command in CI so a failure never surprises a reviewer.
+
+- **ruff (code guidelines and lint).** Pin the version (for example `ruff==0.15.0`) in the
+  pre-commit config and in CI. Run `ruff check src tests` (lint only, no `--fix` in CI, so
+  changes are always deliberate). Fix findings in the code; do not add a blanket `noqa` or
+  per-file ignore to hide them. Enable the `S` (bandit-style security) rule set for production
+  code when the project can absorb the findings; document each ignored rule with a reason in
+  `pyproject.toml`. Run `ruff check` on the whole repository before a release, not only on
+  changed files, so generated and script code does not drift.
+- **gitleaks (secret scanning).** Run `gitleaks detect --source . --no-git` on the working tree
+  before a commit or push, and `gitleaks git` for the commit history on a branch or in CI. A
+  finding is a real secret until proven otherwise: rotate it, remove it from the working tree
+  and history, then fix the cause (usually a script that prints or writes a value). Allowlist a
+  false positive with a narrow rule in `.gitleaks.toml` (path plus regex, with a comment that
+  says why), never with a broad path ignore that hides a whole directory.
+- **pip-audit (dependency vulnerabilities).** Run `pip-audit` against the locked or installed
+  dependencies (`pip-audit -r requirements.txt` or `pip-audit` in the project environment). Run it
+  in CI on a schedule, not only on pull requests, because new advisories appear for unchanged
+  code. Upgrade the affected package to a fixed version; pin the fix in the lock file and cover
+  it with the existing test suite. Record a suppression (`--ignore-vuln`) only with an advisory
+  ID, a reason, and an expiry date.
+
+Order of work: ruff first (fast, catches obvious issues), then gitleaks (blocks secrets from
+entering history), then pip-audit (depends on the lock file being current). Do not mark a change
+done while any of the three reports a finding that was not explicitly accepted.
+
 ## Dependency injection
 
 Pass dependencies (clients, config, other services) into `__init__`/function parameters rather
