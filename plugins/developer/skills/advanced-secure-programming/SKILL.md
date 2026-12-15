@@ -270,7 +270,7 @@ compatibility with older clients. Never use Onvoldoende.
 - **Hash functions** (3.6): SHA-384 or SHA-512 (Goed). SHA-256 is Voldoende. SHA-224 is Uit te
   faseren. SHA-1 and MD5 are Onvoldoende.
 - **Settings that must be off** (3.7): 0-RTT early data (replay risk), TLS compression (CRIME),
-  Truncated HMAC, TLS Heartbeat (Heartleed), the Cookie extension, insecure renegotiation, and
+  Truncated HMAC, TLS Heartbeat (Heartbleed), the Cookie extension, insecure renegotiation, and
   client-initiated renegotiation (DoS). TLS 1.2 with Extended Main Secret (RFC 9846) must be on.
 - **Session resumption** (3.7.5): use TLS 1.3 session tickets. For TLS 1.2 tickets, protect and rotate
   the ticket key. Do not share it with third parties.
