@@ -242,6 +242,66 @@ management overhead (fewer secrets to rotate, fewer registrations to maintain):
   values (tokens, signatures, MACs) - a naive `==` comparison on strings can leak timing
   information about how many leading characters matched.
 
+## Transport Layer Security (TLS) configuration
+
+Source: NCSC "Transport Layer Security (TLS) Beveiligingsrichtlijnen 2026-12 versie 1.0" (Dutch).
+Section numbers below refer to that document. Use it as the baseline. Check the NCSC site for newer
+versions, because the guideline says it will be republished when a setting stops being safe.
+
+Security levels used by the guideline: **Goed** (use), **Voldoende** (acceptable), **Uit te faseren**
+(phase out, minimum 112-bit strength), **Onvoldoende** (never use). Prefer Goed. Use Voldoende only for
+compatibility with older clients. Never use Onvoldoende.
+
+- **Protocol versions** (3.2): use TLS 1.3 only (Goed). TLS 1.3 plus TLS 1.2 is Voldoende, for old
+  clients. TLS 1.2 alone is Uit te faseren. TLS 1.1 and older, and SSL, are Onvoldoende.
+- **Authentication** (3.3): X.509 certificates. Prefer ECDSA, using secp256r1, secp384r1 or
+  secp521r1. Ed25519 and Ed448 are allowed for EdDSA. RSA needs at least 3072 bits (Voldoende).
+  2048 to 3071 is Uit te faseren, and below 2048 is Onvoldoende. Prefer RSA-PSS over PKCS#1 v1.5.
+  Avoid DSS, EXPORT, anonymous and NULL.
+- **Key exchange** (3.4): use hybrid post-quantum ECDHE-MLKEM (Goed). X25519MLKEM768 is the
+  recommended choice. SecP256r1MLKEM768 and SecP384r1MLKEM1024 are optional. Plain ECDHE with
+  x25519, secp256r1 or secp384r1 is Voldoende. DHE is Uit te faseren, and only ffdhe3072 or
+  larger is acceptable during phase-out. RSA key exchange, static DH and ECDH are Onvoldoende.
+  Always use ephemeral keys, which give forward secrecy.
+- **Bulk encryption** (3.5): AEAD only. Prefer AES-256-GCM or ChaCha20-Poly1305 (Goed). AES-128-GCM
+  and AES-128-CCM are Voldoende. AES-CBC is Uit te faseren, and needs Encrypt-then-MAC. 3DES, RC4,
+  DES, IDEA, SEED, CCM_8 variants and NULL are Onvoldoende. Avoid Camellia and ARIA unless
+  interoperability requires them.
+- **Hash functions** (3.6): SHA-384 or SHA-512 (Goed). SHA-256 is Voldoende. SHA-224 is Uit te
+  faseren. SHA-1 and MD5 are Onvoldoende.
+- **Settings that must be off** (3.7): 0-RTT early data (replay risk), TLS compression (CRIME),
+  Truncated HMAC, TLS Heartbeat (Heartleed), the Cookie extension, insecure renegotiation, and
+  client-initiated renegotiation (DoS). TLS 1.2 with Extended Main Secret (RFC 9846) must be on.
+- **Session resumption** (3.7.5): use TLS 1.3 session tickets. For TLS 1.2 tickets, protect and rotate
+  the ticket key. Do not share it with third parties.
+- **Certificate status**: use short-lived certificates. Staple OCSP when the CA supports it. Clients
+  should prefer CRLs over OCSP without stapling, because plain OCSP leaks the visited site to the CA.
+- **Record padding** (3.7.8): on TLS 1.2 only, when message length itself is sensitive.
+- **Post-quantum** (4.4): harvest-now-decrypt-later is a real risk now. Enable hybrid ECDHE-MLKEM key
+  exchange where your library supports it. Keep certificate and crypto choices agile, so the
+  authentication side can move to ML-DSA once TLS standardises it.
+
+Operational prerequisites (chapter 4), which a secure configuration does not replace:
+
+- Use a current, well-maintained TLS library that implements RFC 9846 (Extended Main Secret) and RFC 5746
+  (secure renegotiation). Keep it updated, and prefer the newest version.
+- Use a CSPRNG for all randomness (section 4.2). Dual_EC_DRBG is known to be unsafe.
+- Know what a TLS proxy or TLS-terminating CDN can see. Do not hand out private keys casually
+  (section 4.3). Prefer keyless or proxy designs that keep keys in your control.
+- Only enable the extensions you need. Extra code paths are an attack surface (section 4.1).
+
+Profiles (chapter 5), as starting points:
+
+- **Public web server**: TLS 1.2 and 1.3 both, because of old clients (Voldoende). TLS 1.3 ciphers
+  as above, ECDHE and ECDHE-MLKEM key exchange, sessions with tickets, 0-RTT off, OCSP stapling if
+  available.
+- **Internal web server, where you control the clients**: TLS 1.3 only (Goed). Post-quantum key
+  exchange on, 0-RTT off, session tickets on.
+- **SMTP between mail servers**: TLS 1.2 and 1.3 both (Voldoende), because many mail servers still
+  need TLS 1.2. Same cipher and key-exchange choices as the public web profile.
+
+When you cannot meet these settings, document the reason and the phase-out date. Do not silently fall
+back to Onvoldoende settings.
 ## Explicit threat-modeling
 
 State plainly what a design does **not** protect against, not just what it does - a compromised
