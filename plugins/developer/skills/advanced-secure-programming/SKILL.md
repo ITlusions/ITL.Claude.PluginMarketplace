@@ -145,6 +145,31 @@ Algorithm rules (RFC 8725):
 - Authorize on claims that matter (roles, groups, scopes) at the resource server, not only in the
   client UI.
 
+### Claim and scope naming
+
+- Treat a claim name as a contract between the issuer and each consumer, not as a free label. A
+  generic name such as `groups` or `roles` can collide with claims from another provider. Document
+  the agreed name in the register of the system that consumes it.
+- Keep the scope name (the identifier the client asks for) separate from the claim name (the key in
+  the token). They can differ. A scope name should carry its organisation, domain, type and purpose,
+  so a reviewer can tell from the name alone what it grants.
+- Separate scope types: a claim scope (decides what appears in the token), a permission scope (decides
+  what a client may do on a resource) and an API scope (visible outside the organisation). Each type
+  has its own review path.
+- For identifiers that leave the organisation, prefer a URI under a domain you control over a URN with
+  an unregistered namespace (RFC 8141). A URN namespace that nobody has registered can be claimed by
+  someone else.
+- Kubernetes OIDC: set `oidc-groups-prefix` so that groups from the identity provider cannot collide
+  with built-in groups such as `system:`.
+
+### Admin-level scopes
+
+- A scope that grants administrative rights (for example `permission:admin`) is not allowed in a
+  workload by default. Grant it only through a documented exception that names an owner, a request
+  and an expiry date, and that lives in the scope register.
+- Prefer deriving admin rights from a group or role in the claim, and keep the scope itself narrow.
+  The claim then carries the level, and the scope only says which resource the level applies to.
+
 ### Token lifetime and storage
 
 - Short access tokens (minutes). Refresh tokens are rotated on each use, with reuse detection that
@@ -173,6 +198,8 @@ Algorithm rules (RFC 8725):
   `kid` and the validation reason (without the token) to make them diagnosable.
 - Admin consent or "grant to all users" settings can silently widen what an app gets. Review them.
 - Do not treat the ID token as an API credential. It is for the client; send access tokens to APIs.
+- Group paths in tokens: when a mapper emits group names, emit the full path (`full.path` in Keycloak).
+  Otherwise two groups with the same last segment on different levels become indistinguishable.
 
 ### Standard checks
 
@@ -209,6 +236,26 @@ management overhead (fewer secrets to rotate, fewer registrations to maintain):
   grant the higher-privilege action. Decide per-capability by weighing that capability's own
   blast radius against the overhead of splitting it out - not as a blanket policy in either
   direction.
+
+## Shared client scopes and blast radius
+
+When a claim definition (for example a group mapper) is shared by several clients through one
+client scope, the blast-radius rule from the section above applies to the claim too:
+
+- A change to the shared definition reaches every client that uses it at once. Review it as a change
+  to all of them.
+- Assigning the shared scope to a client also assigns its claim. Keep the list of assignments in the
+  register, and treat an unexpected assignment as a finding.
+- A per-client definition avoids that coupling but repeats the definition. Choose deliberately, and
+  record the choice.
+
+## Credential inventory
+
+- Every client and every long-lived secret has an owner, a purpose and an expiry date. A credential
+  missing one of these cannot be reviewed, and it should be removed or assigned before the next review.
+- Identities that no longer have an owner or a review date are removed, not kept "in case".
+- The inventory is the source for scope and client reviews. Without it, a review can only check what
+  is configured, not whether it is still needed.
 
 ## Supply-chain security
 
