@@ -89,6 +89,17 @@ The skill covers:
 - Setting up FastAPI dependency injection wiring
 - Naming a new handler, service, repository, or schema
 
+### 5b. Pulumi, kind and Cilium lifecycle
+
+**Load the `pulumi-kind-lifecycle` skill before any Pulumi preview, up or destroy on kind stacks, and before any Helm release problem with Cilium or cert-manager.**
+
+The skill covers:
+- Stack layout (`itl-platform-kind` creates the clusters, `itl-core` installs Cilium and cert-manager on them)
+- Required Helm and Pulumi environment variables, and PowerShell-only execution
+- Preview-first workflow and the destroy order (itl-core before platform)
+- Cilium ClusterMesh settings (NodePort, certmanager TLS, node-IP SANs, WireGuard)
+- Recovery from a Helm release stuck in `uninstalling`, including the only safe `pulumi state delete` pattern
+
 ### 6. Build & Dependency Management
 - Package managers (npm, NuGet, Maven, pip)
 - Dependency versioning
