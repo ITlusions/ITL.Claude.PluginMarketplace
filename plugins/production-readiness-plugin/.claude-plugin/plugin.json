@@ -1,0 +1,11 @@
+{
+  "name": "production-readiness-plugin",
+  "description": "Pre-launch production-readiness reviewer for web, API and AI apps: audits a repository against a 40-point checklist, reports evidence-backed gaps by severity, and fixes them on request.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Niels Weistra",
+    "email": "n.weistra@itlusions.nl"
+  },
+  "repository": "https://github.com/ITlusions/ITL.Claude.PluginMarketplace",
+  "license": "MIT"
+}

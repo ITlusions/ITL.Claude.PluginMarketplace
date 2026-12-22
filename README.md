@@ -15,7 +15,7 @@ Or locally, before pushing:
 /plugin install <plugin-name>@itl-claude-tools
 ```
 
-## Plugins (9)
+## Plugins (10)
 
 | Plugin | Agent(s) | Description |
 |---|---|---|
@@ -28,6 +28,7 @@ Or locally, before pushing:
 | **[`togaf10-plugin`](plugins/togaf10-plugin)** | `togaf10-architect` | Domain-agnostic TOGAF® Standard, 10th Edition enterprise architect. Full ADM deliverable checklist and 13 starter templates (Architecture Vision, gap analysis, migration roadmap, compliance assessment, ADRs, etc.). Skill: `togaf10`. |
 | **[`docs-structure-plugin`](plugins/docs-structure-plugin)** | *(none)* | Consolidates a project's scattered Markdown docs into docs/ and renames them with a numbered x.y-title.md scheme that encodes reading order, rewriting every cross-reference to match. Skill: `restructure-docs`. |
 | **[`security-labs-plugin`](plugins/security-labs-plugin)** | *(none)* | Educational exploit-development lab skills for self-built Linux binaries. `x86-ret2win-lab`: 32-bit stack overflow walkthrough (GDB-PEDA, cyclic pattern, EIP control). `x64-modern-stack-lab`: x86-64 track with checksec triage, NX/ret2libc, canaries, PIE/ASLR leaks and CET awareness. |
+| **[`production-readiness-plugin`](plugins/production-readiness-plugin)** | `production-readiness-reviewer` | Pre-launch review for web, API and AI apps — 40-point checklist (delivery, security, backups, observability, LLM safety, UX, email/SEO, privacy) with an evidence-backed go/no-go report, and fixes on request. Skill: `production-readiness`. |
 
 ## Adding a new plugin
 

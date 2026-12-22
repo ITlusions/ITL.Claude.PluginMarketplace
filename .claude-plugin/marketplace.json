@@ -49,6 +49,11 @@
       "name": "security-labs-plugin",
       "source": "./plugins/security-labs-plugin",
       "description": "Educational exploit-development lab skills for self-built Linux binaries: a 32-bit ret2win stack overflow walkthrough and a progressive x86-64 modern-mitigation track (checksec, NX, canaries, PIE/ASLR, CET). Skills: `x86-ret2win-lab`, `x64-modern-stack-lab`."
+    },
+    {
+      "name": "production-readiness-plugin",
+      "source": "./plugins/production-readiness-plugin",
+      "description": "Pre-launch production-readiness review for web, API and AI apps: a 40-point checklist covering delivery, security, backups, observability, LLM safety, UX, email/SEO and privacy, with an evidence-backed go/no-go report and fixes on request. Agent: `production-readiness-reviewer`. Skill: `production-readiness`."
     }
   ]
 }
